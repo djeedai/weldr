@@ -26,9 +26,16 @@ use crate::{
 // https://www.ldraw.org/article/218.html
 
 pub fn parse_raw(ldr_content: &[u8]) -> Result<Vec<Command>, Error> {
+    // Strip UTF-8 BOM if present
+    let content = if ldr_content.starts_with(b"\xEF\xBB\xBF") {
+        &ldr_content[3..]
+    } else {
+        ldr_content
+    };
+
     // "An LDraw file consists of one command per line."
     // TODO: What to set for the error message here?
-    many0(read_line)(ldr_content).map_or_else(
+    many0(read_line)(content).map_or_else(
         |e| Err(Error::Parse(ParseError::new_from_nom("", &e))),
         |(_, cmds)| Ok(cmds),
     )

@@ -101,7 +101,7 @@ impl Color {
 /// Sub-file references (Line Type 1) are not resolved, and returned as [`SubFileRef::UnresolvedRef`].
 ///
 /// The input LDR content must comply to the LDraw standard. In particular this means:
-/// - UTF-8 encoded, without Byte Order Mark (BOM)
+/// - UTF-8 encoded, with optional Byte Order Mark (BOM) which is stripped if present
 /// - Both DOS/Windows <CR><LF> and Unix <LF> line termination accepted
 ///
 /// ```rust
@@ -886,6 +886,38 @@ mod tests {
                 b"1 16 0 0 0 1 0 0 0 1 0 0 0 1 aa/aaaaddd\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 aa/aaaaddd"
             )
             .unwrap(),
+            vec![cmd0, cmd1]
+        );
+    }
+
+    #[test]
+    fn test_parse_raw_bom() {
+        // UTF-8 BOM (EF BB BF) should be stripped transparently
+        let cmd0 = Command::Comment(CommentCmd::new("this is a comment"));
+        let cmd1 = Command::Line(LineCmd {
+            color: 16,
+            vertices: [Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 1.0, 1.0)],
+        });
+        assert_eq!(
+            parse_raw(b"\xEF\xBB\xBF0 this is a comment\n2 16 0 0 0 1 1 1").unwrap(),
+            vec![cmd0, cmd1]
+        );
+
+        // BOM + FILE command (MPD format)
+        let cmd0 = Command::File(FileCmd {
+            file: "test.ldr".to_string(),
+        });
+        let cmd1 = Command::SubFileRef(SubFileRefCmd {
+            color: 16,
+            pos: Vec3::new(0.0, 0.0, 0.0),
+            row0: Vec3::new(1.0, 0.0, 0.0),
+            row1: Vec3::new(0.0, 1.0, 0.0),
+            row2: Vec3::new(0.0, 0.0, 1.0),
+            file: "3001.dat".to_string(),
+        });
+        assert_eq!(
+            parse_raw(b"\xEF\xBB\xBF0 FILE test.ldr\r\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat")
+                .unwrap(),
             vec![cmd0, cmd1]
         );
     }
