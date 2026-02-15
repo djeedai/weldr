@@ -324,21 +324,18 @@ fn meta_colour(i: &[u8]) -> IResult<&[u8], Command> {
 }
 
 fn comment(i: &[u8]) -> IResult<&[u8], Command> {
-    let (i, comment) = map_res(take_not_cr_or_lf, str::from_utf8)(i)?;
-    Ok((i, Command::Comment(CommentCmd::new(comment))))
+    let (i, raw) = take_not_cr_or_lf(i)?;
+    let comment = String::from_utf8_lossy(raw);
+    Ok((i, Command::Comment(CommentCmd::new(&comment))))
 }
 
 fn meta_file(i: &[u8]) -> IResult<&[u8], Command> {
     let (i, _) = tag(b"FILE")(i)?;
     let (i, _) = sp(i)?;
-    let (i, file) = map_res(take_not_cr_or_lf, str::from_utf8)(i)?;
+    let (i, raw) = take_not_cr_or_lf(i)?;
+    let file = String::from_utf8_lossy(raw).to_string();
 
-    Ok((
-        i,
-        Command::File(FileCmd {
-            file: file.to_string(),
-        }),
-    ))
+    Ok((i, Command::File(FileCmd { file })))
 }
 
 fn meta_data(i: &[u8]) -> IResult<&[u8], Command> {
@@ -392,9 +389,11 @@ fn color_id(i: &[u8]) -> IResult<&[u8], u32> {
     map_res(map_res(digit1, str::from_utf8), str::parse::<u32>)(i)
 }
 
-fn filename(i: &[u8]) -> IResult<&[u8], &str> {
+fn filename(i: &[u8]) -> IResult<&[u8], String> {
     // Assume leading and trailing whitespace isn't part of the filename.
-    map(map_res(take_not_cr_or_lf, str::from_utf8), |s| s.trim())(i)
+    let (i, raw) = take_not_cr_or_lf(i)?;
+    let s = String::from_utf8_lossy(raw).trim().to_string();
+    Ok((i, s))
 }
 
 fn file_ref_cmd(i: &[u8]) -> IResult<&[u8], Command> {
@@ -418,7 +417,7 @@ fn file_ref_cmd(i: &[u8]) -> IResult<&[u8], Command> {
             row0,
             row1,
             row2,
-            file: file.into(),
+            file,
         }),
     ))
 }
@@ -1112,24 +1111,29 @@ mod tests {
 
     #[test]
     fn test_filename() {
-        assert_eq!(filename(b"asd\\kw/l.ldr"), Ok((&b""[..], "asd\\kw/l.ldr")));
-        assert_eq!(filename(b"asdkwl.ldr"), Ok((&b""[..], "asdkwl.ldr")));
+        assert_eq!(filename(b"asd\\kw/l.ldr"), Ok((&b""[..], "asd\\kw/l.ldr".to_string())));
+        assert_eq!(filename(b"asdkwl.ldr"), Ok((&b""[..], "asdkwl.ldr".to_string())));
         assert_eq!(
             filename(b"asd\\kw/l.ldr\n"),
-            Ok((&b"\n"[..], "asd\\kw/l.ldr"))
+            Ok((&b"\n"[..], "asd\\kw/l.ldr".to_string()))
         );
-        assert_eq!(filename(b"asdkwl.ldr\n"), Ok((&b"\n"[..], "asdkwl.ldr")));
+        assert_eq!(filename(b"asdkwl.ldr\n"), Ok((&b"\n"[..], "asdkwl.ldr".to_string())));
         assert_eq!(
             filename(b"asd\\kw/l.ldr\r\n"),
-            Ok((&b"\r\n"[..], "asd\\kw/l.ldr"))
+            Ok((&b"\r\n"[..], "asd\\kw/l.ldr".to_string()))
         );
         assert_eq!(
             filename(b"asdkwl.ldr\r\n"),
-            Ok((&b"\r\n"[..], "asdkwl.ldr"))
+            Ok((&b"\r\n"[..], "asdkwl.ldr".to_string()))
         );
         assert_eq!(
             filename(b"  asdkwl.ldr   \r\n"),
-            Ok((&b"\r\n"[..], "asdkwl.ldr"))
+            Ok((&b"\r\n"[..], "asdkwl.ldr".to_string()))
+        );
+        // Non-UTF8 bytes (e.g. Windows-1252 ® = 0xAE) should be handled gracefully
+        assert_eq!(
+            filename(b"F:\\LEGO\xAE\\6356.ldr\r\n"),
+            Ok((&b"\r\n"[..], "F:\\LEGO\u{FFFD}\\6356.ldr".to_string()))
         );
     }
 
